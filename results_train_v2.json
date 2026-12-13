@@ -1,0 +1,64 @@
+{
+ "final_model": "Random Forest",
+ "results": {
+  "Decision Tree": {
+   "cv_mean": 0.7383117443408878,
+   "cv_sd": 0.03209969692199097,
+   "test_f1": 0.7435725723731302,
+   "test_acc": 0.9275,
+   "confusion": [
+    [
+     8,
+     4,
+     0
+    ],
+    [
+     7,
+     344,
+     7
+    ],
+    [
+     0,
+     11,
+     19
+    ]
+   ],
+   "best_params": {
+    "class_weight": "balanced",
+    "criterion": "entropy",
+    "max_depth": 12,
+    "min_samples_leaf": 1
+   }
+  },
+  "Random Forest": {
+   "cv_mean": 0.7975676627638062,
+   "cv_sd": 0.036461089943002054,
+   "test_f1": 0.752704699028817,
+   "test_acc": 0.93,
+   "confusion": [
+    [
+     7,
+     5,
+     0
+    ],
+    [
+     4,
+     344,
+     10
+    ],
+    [
+     0,
+     9,
+     21
+    ]
+   ],
+   "best_params": {
+    "class_weight": "balanced",
+    "max_depth": null,
+    "max_features": 0.5,
+    "min_samples_leaf": 1,
+    "n_estimators": 200
+   }
+  }
+ }
+}

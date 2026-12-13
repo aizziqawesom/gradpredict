@@ -1,0 +1,10 @@
+# Versions tested together on 13 Dec 2026 (Python 3.13).
+# scikit-learn must stay at 1.9.1: the saved model was trained with it.
+scikit-learn==1.9.1
+pandas==3.1.2
+numpy==2.5.5
+matplotlib==3.11.2
+joblib==1.6.0
+streamlit==1.68.0
+altair==6.4.0
+shap==0.54.1
