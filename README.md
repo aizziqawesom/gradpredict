@@ -57,11 +57,13 @@ Buka http://localhost:8501. Tab yang ada:
 - **Simulasi What-if**: ubah nilai dengan peluncur dan lihat ramalan baharu berbanding input asal. Butang *Cari perubahan terkecil* mencari kenaikan pada satu hingga tiga ciri yang menaikkan ramalan satu kelas; butang *Cuba* memuatkan pilihan itu ke peluncur.
 - **Maklumat model**: metrik model terpilih, perbandingan Decision Tree dan Random Forest, serta kepentingan ciri.
 - **Rekod sesi**: ramalan dan simulasi yang disimpan dalam sesi ini, boleh dimuat turun sebagai CSV atau dipadam.
+- **Ramalan berkumpulan**: muat naik CSV (sehingga 2,000 baris) dan muat turun keputusan.
+- **Panduan**: langkah penggunaan, maksud setiap medan dan kelas, serta batasan.
 - **Penilaian**: pengguna memberi penilaian 1 hingga 5 bintang, peranan (pilihan) dan ulasan (pilihan). Tab ini menunjukkan purata, bilangan dan taburan penilaian, serta butang muat turun semua penilaian (CSV).
 
 ## 3. Deploy ke Streamlit Community Cloud
 
-1. Muat naik fail berikut ke repositori GitHub: `app.py`, `penilaian.py`, `requirements.txt`, `gradpredict_model_v2.joblib` (boleh diletak sebelah `app.py` atau dalam `outputs/`), serta `train.py`, `train_v2.py` dan set data jika mahu kod latihan turut ada.
+1. Muat naik fail berikut ke repositori GitHub: `app.py`, `penilaian.py`, `requirements.txt`, `results_train_v2.json`, `gradpredict_model_v2.joblib` (boleh diletak sebelah `app.py` atau dalam `outputs/`), serta `train.py`, `train_v2.py` dan set data jika mahu kod latihan turut ada.
 2. Log masuk ke https://share.streamlit.io dengan akaun GitHub.
 3. Pilih *Create app*, pilih repositori dan cabang `main`, dan tetapkan fail utama kepada `app.py`. Dalam *Advanced settings*, pilih Python 3.13.
 4. Klik *Deploy*. Aplikasi akan mendapat URL awam.

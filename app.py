@@ -5,15 +5,22 @@ Features:
   * SHAP explanation of each prediction
   * what-if simulation, including the smallest change that moves a record up one class
   * prediction records kept per browser session (nothing is written to a shared file)
+  * sample profiles, field notes and a user guide
+  * position of each input against the training data set
+  * batch prediction from a CSV file
+  * downloadable result report
   * user rating of the system, 1 to 5 stars (see penilaian.py for where ratings are kept)
 
 Run:
     streamlit run app.py
 Requires outputs/gradpredict_model_v2.joblib produced by train_v2.py.
 """
+import json
 from datetime import datetime
+from html import escape
 from itertools import combinations, product
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import altair as alt
 import joblib
@@ -29,20 +36,46 @@ MODEL_NAME = "gradpredict_model_v2.joblib"
 # outputs/ in the full project folder; the deploy repo keeps the model next to app.py
 MODEL_PATH = next((p for p in (BASE / "outputs" / MODEL_NAME, BASE / MODEL_NAME) if p.exists()),
                   BASE / "outputs" / MODEL_NAME)
+RESULTS_PATH = next((p for p in (BASE / "outputs" / "results_train_v2.json", BASE / "results_train_v2.json") if p.exists()),
+                    BASE / "results_train_v2.json")
+DATA_PATH = next((p for p in (BASE / "data" / "graduate_employment_dataset.csv", BASE / "graduate_employment_dataset.csv")
+                  if p.exists()), BASE / "graduate_employment_dataset.csv")
+TZ = ZoneInfo("Asia/Kuala_Lumpur")
+MAX_BATCH = 2000
 
-# feature: (Malay label, kind, step, help)
+SCALE_NOTE = ("Set data tidak mentakrifkan maksud setiap tahap. Panduan penilaian kendiri yang dicadangkan: "
+              "1–3 asas, 4–6 sederhana, 7–8 baik, 9–10 sangat baik.")
+
+# feature: (Malay label, kind, step, note)
 FIELDS = {
-    "GPA": ("GPA (skala 10)", "float", 0.1, "Purata nilai gred pada skala 10 mengikut set data."),
-    "Programming_Skill": ("Kemahiran pengaturcaraan (1–10)", "int", 1, None),
-    "Communication_Skill": ("Kemahiran komunikasi (1–10)", "int", 1, None),
-    "Teamwork": ("Kerja berpasukan (1–10)", "int", 1, None),
-    "Internship_Count": ("Bilangan latihan industri", "int", 1, "Bilangan latihan industri yang telah disiapkan."),
-    "Industry_Exposure": ("Pendedahan industri (0–10)", "int", 1, None),
+    "GPA": ("GPA (skala 10)", "float", 0.1,
+            "Purata nilai gred pada skala 10 mengikut set data (6.00–10.00). Ini BUKAN CGPA skala 4.00, "
+            "jadi jangan masukkan nilai seperti 3.50."),
+    "Programming_Skill": ("Kemahiran pengaturcaraan (1–10)", "int", 1,
+                          "Keupayaan menulis, memahami dan membaiki atur cara. " + SCALE_NOTE),
+    "Communication_Skill": ("Kemahiran komunikasi (1–10)", "int", 1,
+                            "Keupayaan menyampaikan idea secara lisan dan bertulis. " + SCALE_NOTE),
+    "Teamwork": ("Kerja berpasukan (1–10)", "int", 1,
+                 "Keupayaan bekerjasama dalam kumpulan. " + SCALE_NOTE),
+    "Internship_Count": ("Bilangan latihan industri", "int", 1,
+                         "Bilangan latihan industri yang telah disiapkan (0–4, mengikut julat set data)."),
+    "Industry_Exposure": ("Pendedahan industri (0–10)", "int", 1,
+                          "Tahap pendedahan kepada persekitaran kerja sebenar. Contoh yang boleh dipertimbangkan: "
+                          "lawatan industri, ceramah, bengkel dan projek bersama industri. 0 bermaksud tiada. "
+                          "Set data tidak mentakrifkan tahap lain."),
 }
 SHORT = {"GPA": "GPA", "Programming_Skill": "Pengaturcaraan", "Communication_Skill": "Komunikasi",
          "Teamwork": "Kerja berpasukan", "Internship_Count": "Latihan industri",
          "Industry_Exposure": "Pendedahan industri"}
 ORDER = ["Low", "Medium", "High"]
+SAMPLES = {
+    "Contoh profil rendah": {"GPA": 6.2, "Programming_Skill": 1, "Communication_Skill": 2, "Teamwork": 1,
+                             "Internship_Count": 0, "Industry_Exposure": 1},
+    "Contoh profil sederhana": {"GPA": 8.0, "Programming_Skill": 5, "Communication_Skill": 6, "Teamwork": 5,
+                                "Internship_Count": 2, "Industry_Exposure": 5},
+    "Contoh profil tinggi": {"GPA": 9.5, "Programming_Skill": 9, "Communication_Skill": 9, "Teamwork": 9,
+                             "Internship_Count": 4, "Industry_Exposure": 9},
+}
 CLASS_MS = {"Low": "Rendah (Low)", "Medium": "Sederhana (Medium)", "High": "Tinggi (High)"}
 CLASS_COLOUR = {"Low": "#b5523b", "Medium": "#c98a1b", "High": "#2f7a5f"}
 UP, DOWN = "#2f7a5f", "#b5523b"
@@ -54,6 +87,16 @@ def load_bundle():
     if not MODEL_PATH.exists():
         return None
     return joblib.load(MODEL_PATH)
+
+
+@st.cache_data
+def load_data():
+    return pd.read_csv(DATA_PATH) if DATA_PATH.exists() else None
+
+
+@st.cache_data
+def load_results():
+    return json.loads(RESULTS_PATH.read_text()) if RESULTS_PATH.exists() else None
 
 
 @st.cache_resource
@@ -195,28 +238,109 @@ def explain_text(contrib, cls):
     return txt
 
 
+# ---------------------------------------------------------------- comparison, report, batch
+def position_table(data, values):
+    """Where each input sits against the records in the data set."""
+    high = data[data["Employment_Class"] == "High"]
+    rows = []
+    for f in FIELDS:
+        col = data[f]
+        rows.append({"Ciri": SHORT[f], "Nilai anda": f"{values[f]:g}",
+                     "Rekod di bawah nilai anda": f"{(col < values[f]).mean():.0%}",
+                     "Median semua rekod": f"{col.median():g}",
+                     "Median kelas Tinggi": f"{high[f].median():g}"})
+    return pd.DataFrame(rows)
+
+
+def report_html(bundle, values, pred, proba, contrib):
+    row = lambda cells, tag="td": "<tr>" + "".join(f"<{tag}>{escape(str(c))}</{tag}>" for c in cells) + "</tr>"
+    inputs = "".join(row([FIELDS[f][0], f"{values[f]:g}", f"{contrib[f]:+.3f}"]) for f in FIELDS)
+    probs = "".join(row([CLASS_MS[c], f"{proba.get(c, 0.0):.1%}"]) for c in ORDER)
+    stamp = datetime.now(TZ).strftime("%d-%m-%Y %H:%M")
+    return (
+        "<!doctype html><html lang='ms'><meta charset='utf-8'><title>Laporan GradPredict</title>"
+        "<style>body{font-family:Arial,sans-serif;max-width:720px;margin:32px auto;padding:0 16px;color:#222}"
+        "table{border-collapse:collapse;width:100%;margin:8px 0 20px}td,th{border:1px solid #999;padding:6px 8px;"
+        "text-align:left}h1{margin-bottom:4px}small{color:#555}</style>"
+        f"<h1>Laporan ramalan GradPredict</h1><small>Dijana pada {stamp} (waktu Malaysia)</small>"
+        f"<h2>Kelas diramal: {escape(CLASS_MS[pred])}</h2>"
+        "<table>" + row(["Kelas", "Kebarangkalian"], "th") + probs + "</table>"
+        "<table>" + row(["Ciri", "Nilai", f"Sumbangan SHAP kepada kelas {CLASS_MS[pred]}"], "th") + inputs + "</table>"
+        f"<p>{escape(explain_text(contrib, pred))}</p>"
+        "<p><small>Sumbangan positif menaikkan kebarangkalian kelas yang diramal dan sumbangan negatif "
+        "menurunkannya. Keputusan ialah anggaran model berdasarkan set data kajian dan bukan penilaian rasmi."
+        "</small></p></html>")
+
+
+def batch_predict(bundle, df):
+    """Predict every valid row. Returns (results, problems)."""
+    missing = [f for f in FIELDS if f not in df.columns]
+    if missing:
+        return None, [f"Lajur tiada: {', '.join(missing)}"]
+    good, problems = [], []
+    for i, r in enumerate(df.to_dict("records"), 2):   # row 1 of the file is the header
+        vals, bad = {}, []
+        for f, (_, kind, *_r) in FIELDS.items():
+            v = pd.to_numeric(r[f], errors="coerce")
+            lo, hi = bundle["feature_ranges"][f]
+            if pd.isna(v) or v < lo or v > hi or (kind == "int" and v != int(v)):
+                bad.append(f)
+            else:
+                vals[f] = float(v) if kind == "float" else int(v)
+        if bad:
+            problems.append(f"Baris {i}: nilai kosong atau tidak sah pada {', '.join(bad)}")
+        else:
+            ident = r.get("ID")
+            good.append({"ID": str(ident) if pd.notna(ident) else f"Baris {i}", **vals})
+    if not good:
+        return None, problems
+    X = to_frame(bundle, good)
+    m = bundle["model"]
+    out = pd.DataFrame(good)
+    out["kelas_ramalan"] = m.predict(X)
+    proba = m.predict_proba(X)
+    for c in ORDER:
+        out[f"kebarangkalian_{c.lower()}"] = np.round(proba[:, list(m.classes_).index(c)], 4)
+    return out, problems
+
+
 # ---------------------------------------------------------------- session records
 def add_record(values, pred, proba, source):
     st.session_state.setdefault("records", []).append(
-        {"masa": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "jenis": source,
+        {"masa": datetime.now(TZ).strftime("%Y-%m-%d %H:%M:%S"), "jenis": source,
          **{SHORT[f]: values[f] for f in FIELDS}, "kelas_ramalan": pred,
          **{f"kebarangkalian_{c.lower()}": round(proba.get(c, 0.0), 4) for c in ORDER}})
 
 
 # ---------------------------------------------------------------- pages
-def input_widget(bundle, f, key, value=None):
+def input_widget(bundle, f, key):
     lab, kind, step, hlp = FIELDS[f]
     lo, hi = bundle["feature_ranges"][f]
     if kind == "int":
-        return st.number_input(lab, min_value=None, max_value=None, value=value, step=1, format="%d",
+        return st.number_input(lab, min_value=None, max_value=None, value=None, step=1, format="%d",
                                placeholder=f"{int(lo)}–{int(hi)}", help=hlp, key=key)
-    return st.number_input(lab, value=value, step=float(step), format="%.2f",
+    return st.number_input(lab, value=None, step=float(step), format="%.2f",
                            placeholder=f"{lo:g}–{hi:g}", help=hlp, key=key)
 
 
 def page_predict(bundle):
     st.subheader("Borang maklumat graduan")
-    st.caption("Isi enam medan di bawah. Julat nilai mengikut set data latihan.")
+    st.caption("Isi enam medan di bawah. Tekan tanda ? di sebelah medan untuk membaca nota.")
+    st.info("**GPA menggunakan skala 10**, bukan CGPA skala 4.00. Julat yang diterima ialah 6.00 hingga 10.00, "
+            "iaitu julat dalam set data latihan.")
+
+    def load_sample(sample):
+        for f, v in sample.items():
+            st.session_state[f"in_{f}"] = v
+
+    def clear_form():
+        for f in FIELDS:
+            st.session_state[f"in_{f}"] = None
+
+    cols = st.columns(4)
+    for col, (name, sample) in zip(cols, SAMPLES.items()):
+        col.button(name, on_click=load_sample, args=(sample,), width="stretch")
+    cols[3].button("Kosongkan borang", on_click=clear_form, width="stretch")
     values = {}
     with st.form("borang"):
         cols = st.columns(2)
@@ -266,6 +390,15 @@ def page_predict(bundle):
     st.caption(f"Nilai asas model bagi kelas ini ialah {base:.3f}. Nilai asas ditambah semua sumbangan "
                f"sama dengan kebarangkalian {proba[pred]:.3f}. Sumbangan menerangkan cara model membuat "
                f"keputusan, bukan hubungan sebab-akibat.")
+    data = load_data()
+    if data is not None:
+        st.markdown("**Kedudukan berbanding set data latihan**")
+        st.dataframe(position_table(data, values), hide_index=True, width="stretch")
+        st.caption(f"Perbandingan dengan {len(data):,} rekod set data. Ia bukan perbandingan dengan "
+                   "graduan sebenar di Malaysia.")
+    st.download_button("Muat turun laporan keputusan", report_html(bundle, values, pred, proba, contrib).encode(),
+                       "laporan_gradpredict.html", "text/html", width="stretch")
+    st.caption("Laporan boleh dibuka dalam pelayar dan dicetak atau disimpan sebagai PDF.")
     st.info("Gunakan tab Simulasi What-if untuk melihat kesan perubahan nilai terhadap ramalan, "
             "dan tab Penilaian untuk memberi penilaian 1 hingga 5 terhadap sistem ini.")
 
@@ -339,7 +472,7 @@ def page_whatif(bundle):
 
 def page_model(bundle):
     st.subheader("Maklumat model")
-    c1, c2, c3, c4 = st.columns(4)
+    c1, c2, c3, c4 = st.columns([1.5, 1.6, 1, 1])
     c1.metric("Model terpilih", bundle["model_name"])
     c2.metric("F1 makro (pengesahan silang)", f"{bundle['cv_macro_f1']:.3f} ± {bundle['cv_sd']:.3f}")
     c3.metric("F1 makro (set ujian)", f"{bundle['test_macro_f1']:.3f}")
@@ -356,6 +489,23 @@ def page_model(bundle):
                     .encode(x=alt.X("Kepentingan:Q"), y=alt.Y("Ciri:N", sort="-x", title=None, axis=alt.Axis(labelLimit=260)),
                             tooltip=["Ciri", alt.Tooltip("Kepentingan:Q", format=".3f")])
                     .properties(height=230), width="stretch")
+    res = load_results()
+    entry = (res or {}).get("results", res or {}).get(bundle["model_name"], {})
+    if "confusion" in entry:
+        cm = np.array(entry["confusion"])
+        st.markdown("**Matriks kekeliruan pada set ujian**")
+        st.dataframe(pd.DataFrame(cm, index=[f"Sebenar: {CLASS_MS[c]}" for c in ORDER],
+                                  columns=[f"Ramalan: {CLASS_MS[c]}" for c in ORDER]), width="stretch")
+        st.markdown("**Precision dan recall setiap kelas**")
+        st.dataframe(pd.DataFrame(
+            [{"Kelas": CLASS_MS[c],
+              "Precision": f"{cm[i, i] / cm[:, i].sum():.2f}" if cm[:, i].sum() else "-",
+              "Recall": f"{cm[i, i] / cm[i].sum():.2f}",
+              "Bilangan rekod": int(cm[i].sum())} for i, c in enumerate(ORDER)]),
+            hide_index=True, width="stretch")
+        st.caption("Precision: daripada rekod yang diramal sebagai kelas itu, bahagian yang betul. "
+                   "Recall: daripada rekod sebenar kelas itu, bahagian yang dikesan. Kelas dengan sedikit "
+                   "rekod (Rendah) kurang boleh dipercayai.")
     st.caption(f"Model dilatih dengan {bundle['n_train']} rekod dan diuji dengan {bundle['n_test']} rekod "
                "(pembahagian berstrata 80:20). Kepentingan ciri tidak menunjukkan hubungan sebab-akibat.")
 
@@ -448,25 +598,102 @@ def page_rating():
                    "berkala, atau tetapkan storan GitHub (lihat README) supaya penilaian kekal.")
 
 
+def page_batch(bundle):
+    st.subheader("Ramalan berkumpulan")
+    st.caption("Muat naik fail CSV untuk meramal ramai graduan sekali gus, contohnya satu kelas atau satu kohort. "
+               "Gunakan nombor ID sahaja dan jangan masukkan nama atau nombor kad pengenalan. "
+               "Aplikasi tidak menyimpan fail yang dimuat naik.")
+    template = pd.DataFrame([{"ID": f"G{i:03d}", **v} for i, v in enumerate(SAMPLES.values(), 1)])
+    st.download_button("Muat turun templat CSV", template.to_csv(index=False).encode(), "templat_gradpredict.csv",
+                       "text/csv")
+    up = st.file_uploader("Fail CSV", type=["csv"], key="batch_file")
+    if up is None:
+        return
+    try:
+        df = pd.read_csv(up)
+    except Exception:
+        st.error("Fail tidak dapat dibaca. Pastikan ia fail CSV mengikut templat.")
+        return
+    if len(df) > MAX_BATCH:
+        st.error(f"Fail mengandungi {len(df)} baris. Had ialah {MAX_BATCH} baris.")
+        return
+    out, problems = batch_predict(bundle, df)
+    if problems:
+        st.warning(f"{len(problems)} baris atau lajur bermasalah dan tidak diramal.")
+        for msg in problems[:10]:
+            st.markdown(f"- {msg}")
+    if out is None:
+        return
+    counts = out["kelas_ramalan"].value_counts().reindex(ORDER, fill_value=0)
+    for col, c in zip(st.columns(3), ORDER):
+        col.metric(f"{CLASS_MS[c]} ({counts[c] / len(out):.0%})", int(counts[c]))
+    cdf = pd.DataFrame({"Kelas": [CLASS_MS[c] for c in ORDER], "Bilangan": counts.values})
+    st.altair_chart(alt.Chart(cdf).mark_bar().encode(
+        x=alt.X("Bilangan:Q", axis=alt.Axis(tickMinStep=1)),
+        y=alt.Y("Kelas:N", sort=None, title=None, axis=alt.Axis(labelLimit=220)),
+        color=alt.Color("Kelas:N", legend=None, scale=alt.Scale(domain=list(cdf["Kelas"]),
+                                                                range=[CLASS_COLOUR[c] for c in ORDER])),
+        tooltip=["Kelas", "Bilangan"]).properties(height=140), width="stretch")
+    st.dataframe(out, hide_index=True, width="stretch")
+    safe = out.copy()
+    safe["ID"] = safe["ID"].map(lambda v: "'" + v if v.startswith(("=", "+", "-", "@")) else v)
+    st.download_button("Muat turun keputusan (CSV)", safe.to_csv(index=False).encode(),
+                       "keputusan_berkumpulan.csv", "text/csv", width="stretch")
+
+
+def page_guide(bundle):
+    st.subheader("Panduan pengguna")
+    st.markdown("""**Langkah penggunaan**
+
+1. Dalam tab **Ramalan**, isi enam medan atau tekan salah satu contoh profil, kemudian tekan **Jana ramalan**.
+2. Baca kelas yang diramal, kebarangkalian dan carta SHAP.
+3. Dalam tab **Simulasi What-if**, ubah nilai atau cari perubahan terkecil untuk naik satu kelas.
+4. Muat turun laporan keputusan atau rekod sesi jika perlu.
+5. Untuk ramai graduan, gunakan tab **Ramalan berkumpulan**.""")
+    st.markdown("**Maksud setiap medan**")
+    rows = [{"Medan": lab, "Julat": f"{bundle['feature_ranges'][f][0]:g}–{bundle['feature_ranges'][f][1]:g}",
+             "Nota": note} for f, (lab, _, _, note) in FIELDS.items()]
+    st.table(pd.DataFrame(rows).set_index("Medan"))
+    st.markdown("""**Maksud kelas**
+
+Kelas dalam set data dibentuk daripada skor daya saing: **Rendah (Low)** bagi skor bawah 40, **Sederhana (Medium)** bagi skor 40 hingga bawah 70, dan **Tinggi (High)** bagi skor 70 ke atas.
+
+**Cara membaca carta SHAP**
+
+Bar hijau menunjukkan ciri yang menaikkan kebarangkalian kelas yang diramal, dan bar merah menunjukkan ciri yang menurunkannya. Semakin panjang bar, semakin besar sumbangannya. Nilai SHAP menerangkan keputusan model, bukan sebab sebenar seseorang mendapat pekerjaan.
+
+**Batasan**
+
+- Model dilatih menggunakan set data Kaggle yang tidak dinyatakan sebagai data graduan Malaysia.
+- Kelas Rendah mempunyai sangat sedikit rekod, jadi ramalannya kurang boleh dipercayai.
+- Rekod berhampiran sempadan skor 40 atau 70 lebih mudah tersalah kelas.
+- Keputusan ialah sokongan untuk perbincangan, bukan penilaian rasmi.""")
+
+
 def main():
-    st.set_page_config(page_title="GradPredict 2.0", layout="wide")
+    st.set_page_config(page_title="GradPredict", layout="wide")
     st.title("GradPredict 2.0")
     st.caption("Sistem sokongan keputusan bagi klasifikasi daya saing pekerjaan graduan menggunakan pembelajaran mesin")
     bundle = load_bundle()
     if bundle is None:
         st.error("Fail model tidak dijumpai. Jalankan `python train_v2.py --data <fail CSV>` dahulu.")
         st.stop()
-    tabs = st.tabs(["Ramalan", "Simulasi What-if", "Maklumat model", "Rekod sesi", "Penilaian"])
+    tabs = st.tabs(["Ramalan", "Simulasi What-if", "Ramalan berkumpulan", "Maklumat model", "Rekod sesi",
+                    "Penilaian", "Panduan"])
     with tabs[0]:
         page_predict(bundle)
     with tabs[1]:
         page_whatif(bundle)
     with tabs[2]:
-        page_model(bundle)
+        page_batch(bundle)
     with tabs[3]:
-        page_records()
+        page_model(bundle)
     with tabs[4]:
+        page_records()
+    with tabs[5]:
         page_rating()
+    with tabs[6]:
+        page_guide(bundle)
     st.caption("Keputusan ialah anggaran model berdasarkan set data kajian dan bukan penilaian rasmi.")
 
 
