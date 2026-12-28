@@ -8,3 +8,4 @@ joblib==1.6.0
 streamlit==1.68.0
 altair==6.4.0
 shap==0.54.1
+reportlab==5.0.1

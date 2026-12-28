@@ -1,4 +1,4 @@
-# GradPredict 2.0
+# GradPredict 3.0
 
 Sistem sokongan keputusan bagi klasifikasi tahap daya saing pekerjaan graduan (Low, Medium, High) menggunakan Random Forest, dengan papan pemuka Streamlit.
 
@@ -57,6 +57,9 @@ Buka http://localhost:8501. Tab yang ada:
 - **Simulasi What-if**: ubah nilai dengan peluncur dan lihat ramalan baharu berbanding input asal. Butang *Cari perubahan terkecil* mencari kenaikan pada satu hingga tiga ciri yang menaikkan ramalan satu kelas; butang *Cuba* memuatkan pilihan itu ke peluncur.
 - **Maklumat model**: metrik model terpilih, perbandingan Decision Tree dan Random Forest, serta kepentingan ciri.
 - **Rekod sesi**: ramalan dan simulasi yang disimpan dalam sesi ini, boleh dimuat turun sebagai CSV atau dipadam.
+- **Profil graduan**: carta radar dan perbandingan dengan median set data.
+- **Pelan penambahbaikan**: cadangan berasaskan peraturan, pelan tindakan dan laporan PDF.
+- **Panduan penilaian kendiri** dan penukar CGPA 4.00 (anggaran berkadar).
 - **Ramalan berkumpulan**: muat naik CSV (sehingga 2,000 baris) dan muat turun keputusan.
 - **Panduan**: langkah penggunaan, maksud setiap medan dan kelas, serta batasan.
 - **Penilaian**: pengguna memberi penilaian 1 hingga 5 bintang, peranan (pilihan) dan ulasan (pilihan). Tab ini menunjukkan purata, bilangan dan taburan penilaian, serta butang muat turun semua penilaian (CSV).
