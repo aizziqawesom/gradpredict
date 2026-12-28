@@ -2,6 +2,12 @@
 
 Sistem sokongan keputusan bagi klasifikasi tahap daya saing pekerjaan graduan (Low, Medium, High) menggunakan Random Forest, dengan papan pemuka Streamlit.
 
+Versi 3.0 menambah:
+- profil graduan (carta radar) dengan perbandingan median set data;
+- pelan penambahbaikan berasaskan peraturan mengikut tempoh;
+- panduan penilaian kendiri dan penukar CGPA 4.00 ke skala 10;
+- laporan keputusan dalam format PDF.
+
 Versi 2.0 menambah:
 - model akhir Random Forest dengan enam ciri (hasil ujian ablasi ciri);
 - penjelasan SHAP bagi setiap ramalan;
@@ -32,7 +38,7 @@ pip install -r requirements.txt
 ```bash
 python train.py --data data/graduate_employment_dataset.csv --out outputs          # versi 1, 11 ciri
 python experiments_v2.py data/graduate_employment_dataset.csv outputs              # ablasi 11 vs 6 ciri dan SHAP
-python train_v2.py --data data/graduate_employment_dataset.csv --out outputs       # model akhir versi 2.0
+python train_v2.py --data data/graduate_employment_dataset.csv --out outputs       # model akhir
 ```
 
 `train_v2.py` menggunakan enam ciri yang membentuk skor daya saing (GPA, kemahiran pengaturcaraan, kemahiran komunikasi, kerja berpasukan, bilangan latihan industri dan pendedahan industri). Pembahagian 80:20 berstrata (`random_state=42`), GridSearchCV 5 lipatan dengan skor F1 makro, dan model dengan F1 makro pengesahan silang tertinggi disimpan sebagai `outputs/gradpredict_model_v2.joblib`.
@@ -96,7 +102,7 @@ Cabang `penilaian` dicipta secara automatik pada penilaian pertama. Cabang ini b
 
 | Fail | Kegunaan |
 | --- | --- |
-| `app.py` | Papan pemuka GradPredict 2.0 |
+| `app.py` | Papan pemuka GradPredict 3.0 |
 | `penilaian.py` | Simpanan dan ringkasan penilaian 1 hingga 5 |
 | `app_v1.py` | Papan pemuka versi 1 (11 ciri) |
 | `train_v2.py` | Latihan model akhir 6 ciri |
