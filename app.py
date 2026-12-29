@@ -38,6 +38,7 @@ from reportlab.lib.units import cm
 from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 import penilaian
+from soal_selidik import page_sus
 
 BASE = Path(__file__).parent
 MODEL_NAME = "gradpredict_model_v2.joblib"
@@ -917,7 +918,7 @@ def main():
         st.error("Fail model tidak dijumpai. Jalankan `python train_v2.py --data <fail CSV>` dahulu.")
         st.stop()
     tabs = st.tabs(["Ramalan", "Profil graduan", "Simulasi What-if", "Pelan penambahbaikan",
-                    "Ramalan berkumpulan", "Maklumat model", "Rekod sesi", "Penilaian", "Panduan"])
+                    "Ramalan berkumpulan", "Maklumat model", "Rekod sesi", "Penilaian", "Soal selidik", "Panduan"])
     with tabs[0]:
         page_predict(bundle)
     with tabs[1]:
@@ -935,6 +936,8 @@ def main():
     with tabs[7]:
         page_rating()
     with tabs[8]:
+        page_sus()
+    with tabs[9]:
         page_guide(bundle)
     st.caption("Keputusan ialah anggaran model berdasarkan set data kajian dan bukan penilaian rasmi.")
 

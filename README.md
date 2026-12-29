@@ -6,7 +6,8 @@ Versi 3.0 menambah:
 - profil graduan (carta radar) dengan perbandingan median set data;
 - pelan penambahbaikan berasaskan peraturan mengikut tempoh;
 - panduan penilaian kendiri dan penukar CGPA 4.00 ke skala 10;
-- laporan keputusan dalam format PDF.
+- laporan keputusan dalam format PDF;
+- tab Soal selidik (SUS 10 item) untuk responden.
 
 Versi 2.0 menambah:
 - model akhir Random Forest dengan enam ciri (hasil ujian ablasi ciri);
@@ -103,9 +104,12 @@ Cabang `penilaian` dicipta secara automatik pada penilaian pertama. Cabang ini b
 | Fail | Kegunaan |
 | --- | --- |
 | `app.py` | Papan pemuka GradPredict 3.0 |
+| `soal_selidik.py` | Soal selidik SUS dan pengiraan skor |
 | `penilaian.py` | Simpanan dan ringkasan penilaian 1 hingga 5 |
 | `app_v1.py` | Papan pemuka versi 1 (11 ciri) |
 | `train_v2.py` | Latihan model akhir 6 ciri |
 | `train.py` | Latihan versi 1, semakan data dan rajah EDA |
 | `experiments_v2.py` | Ablasi ciri dan rajah SHAP |
 | `outputs/` | Model, keputusan (`*.json`), rajah dan tangkapan skrin |
+
+Jawapan soal selidik SUS disimpan dengan cara yang sama: `data/soal_selidik.csv` di pelayan, atau `soal_selidik.csv` dalam cabang `penilaian` apabila tetapan GitHub di atas diisi.

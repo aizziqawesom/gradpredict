@@ -37,55 +37,56 @@ def now_myt():
     return datetime.now(MYT).strftime("%Y-%m-%d %H:%M:%S")
 
 
-def _to_csv(df):
+def _to_csv(df, columns=COLUMNS):
     buf = io.StringIO()
-    df[COLUMNS].to_csv(buf, index=False, quoting=csv.QUOTE_MINIMAL)
+    df[columns].to_csv(buf, index=False, quoting=csv.QUOTE_MINIMAL)
     return buf.getvalue()
 
 
-def _empty():
-    return pd.DataFrame(columns=COLUMNS)
+def _empty(columns=COLUMNS):
+    return pd.DataFrame(columns=columns)
 
 
-def _parse(text):
+def _parse(text, columns=COLUMNS, score="rating"):
     if not text.strip():
-        return _empty()
+        return _empty(columns)
     df = pd.read_csv(io.StringIO(text), dtype={"ulasan": str, "peranan": str}, keep_default_na=False)
-    for c in COLUMNS:
+    for c in columns:
         if c not in df:
             df[c] = ""
-    df["rating"] = pd.to_numeric(df["rating"], errors="coerce")
-    return df[COLUMNS].dropna(subset=["rating"])
+    df[score] = pd.to_numeric(df[score], errors="coerce")
+    return df[columns].dropna(subset=[score])
 
 
 class LocalStore:
     mode = "Fail tempatan (sementara)"
     durable = False
 
-    def __init__(self, path=LOCAL_PATH):
-        self.path = Path(path)
+    def __init__(self, path=LOCAL_PATH, columns=COLUMNS, score="rating"):
+        self.path, self.columns, self.score = Path(path), columns, score
 
     def load(self):
         if not self.path.exists():
-            return _empty()
-        return _parse(self.path.read_text(encoding="utf-8"))
+            return _empty(self.columns)
+        return _parse(self.path.read_text(encoding="utf-8"), self.columns, self.score)
 
     def add(self, row):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         new = not self.path.exists() or self.path.stat().st_size == 0
         with self.path.open("a", newline="", encoding="utf-8") as fh:
-            w = csv.DictWriter(fh, fieldnames=COLUMNS)
+            w = csv.DictWriter(fh, fieldnames=self.columns)
             if new:
                 w.writeheader()
-            w.writerow({c: row.get(c, "") for c in COLUMNS})
+            w.writerow({c: row.get(c, "") for c in self.columns})
 
 
 class GitHubStore:
     mode = "GitHub (kekal)"
     durable = True
 
-    def __init__(self, token, repo, branch="penilaian", path="penilaian.csv"):
+    def __init__(self, token, repo, branch="penilaian", path="penilaian.csv", columns=COLUMNS, score="rating"):
         self.token, self.repo, self.branch, self.path = token, repo, branch, path
+        self.columns, self.score = columns, score
 
     def _call(self, method, url, body=None):
         req = urllib.request.Request(url, method=method,
@@ -125,18 +126,18 @@ class GitHubStore:
             text, _ = self._get()
         except urllib.error.HTTPError as e:
             if e.code == 404:          # branch not created yet
-                return _empty()
+                return _empty(self.columns)
             raise
-        return _parse(text)
+        return _parse(text, self.columns, self.score)
 
     def add(self, row):
         self._ensure_branch()
         for _ in range(3):             # retry if another visitor saved at the same moment
             text, sha = self._get()
-            df = _parse(text)
-            df = pd.concat([df, pd.DataFrame([{c: row.get(c, "") for c in COLUMNS}])], ignore_index=True)
-            body = {"message": f"Penilaian baharu {row['masa']}", "branch": self.branch,
-                    "content": base64.b64encode(_to_csv(df).encode("utf-8")).decode()}
+            df = _parse(text, self.columns, self.score)
+            df = pd.concat([df, pd.DataFrame([{c: row.get(c, "") for c in self.columns}])], ignore_index=True)
+            body = {"message": f"Rekod baharu {row['masa']}", "branch": self.branch,
+                    "content": base64.b64encode(_to_csv(df, self.columns).encode("utf-8")).decode()}
             if sha:
                 body["sha"] = sha
             try:
@@ -145,18 +146,19 @@ class GitHubStore:
             except urllib.error.HTTPError as e:
                 if e.code not in (409, 422):
                     raise
-        raise RuntimeError("Penilaian tidak dapat disimpan selepas tiga cubaan.")
+        raise RuntimeError("Rekod tidak dapat disimpan selepas tiga cubaan.")
 
 
-def get_store(secrets):
+def get_store(secrets, local_path=LOCAL_PATH, github_path=None, columns=COLUMNS, score="rating"):
     """Pick the GitHub store when its secrets are complete, otherwise the local file."""
     try:
         g = secrets.get("github", None)
     except Exception:          # no secrets.toml at all
         g = None
     if g and g.get("token") and g.get("repo"):
-        return GitHubStore(g["token"], g["repo"], g.get("branch", "penilaian"), g.get("path", "penilaian.csv"))
-    return LocalStore()
+        return GitHubStore(g["token"], g["repo"], g.get("branch", "penilaian"),
+                           github_path or g.get("path", "penilaian.csv"), columns, score)
+    return LocalStore(local_path, columns, score)
 
 
 def summary(df):
